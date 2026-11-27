@@ -46,15 +46,18 @@ function object(value: unknown): Record<string, unknown> {
     ? (value as Record<string, unknown>)
     : invalid();
 }
+// Rex documents optional fields as nullable: it may omit them or send null.
+const absent = (value: unknown): value is null | undefined =>
+  value === undefined || value === null;
 function optionalString(value: unknown): string | undefined {
-  if (value === undefined) return undefined;
+  if (absent(value)) return undefined;
   return typeof value === "string" ? value : invalid();
 }
 function identifier(value: unknown): string {
   return typeof value === "string" && value.length > 0 ? value : invalid();
 }
 function collection<T>(value: unknown, parse: (item: unknown) => T): T[] {
-  if (value === undefined) return [];
+  if (absent(value)) return [];
   return Array.isArray(value) ? value.map(parse) : invalid();
 }
 function rectangle(value: unknown): PaneRect | undefined {
@@ -73,8 +76,8 @@ function layoutNode(value: unknown, depth = 0): WireLayoutNode {
   if (depth > 128) return invalid();
   const node = object(value);
   const result: WireLayoutNode = { rect: rectangle(node.rect) };
-  if (node.block_id !== undefined) result.block_id = identifier(node.block_id);
-  if (node.split !== undefined) {
+  if (!absent(node.block_id)) result.block_id = identifier(node.block_id);
+  if (!absent(node.split)) {
     if (result.block_id !== undefined) return invalid();
     const split = object(node.split);
     const direction = optionalString(split.direction);
@@ -118,7 +121,8 @@ function layer(value: unknown): WireLayer {
     state: optionalString(item.state),
     bounds: rectangle(item.bounds),
     blocks: collection(item.blocks, block),
-    layout: item.layout === undefined ? undefined : layoutNode(item.layout),
+    // An empty layer has a null layout.
+    layout: absent(item.layout) ? undefined : layoutNode(item.layout),
   };
 }
 function window(value: unknown): WireWindow {
@@ -135,11 +139,11 @@ function window(value: unknown): WireWindow {
 /** Decode the shared layout wire contract before normalization or layout mutations. */
 export function parseSessionView(value: unknown): WireSessionView {
   const item = object(value);
-  if (!Array.isArray(item.windows)) return invalid();
   return {
     session_id: identifier(item.session_id),
     label: optionalString(item.label),
     active_window_id: optionalString(item.active_window_id),
-    windows: item.windows.map(window),
+    // Rex leaves windows out when a session has none.
+    windows: collection(item.windows, window),
   };
 }

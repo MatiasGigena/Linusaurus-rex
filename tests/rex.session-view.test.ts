@@ -76,6 +76,85 @@ test("session views reject malformed nested records and non-finite geometry", ()
   assert.deepEqual(view.windows[0].panes[0].rect, [0, 0, 1, 1]);
 });
 
+test("session views accept the fields Rex documents as omitted or null", () => {
+  // A live session with no windows: Rex sends only its revision, ID and label.
+  const windowless = normalizeView({
+    revision: 2000000000,
+    session_id: "session",
+    label: "pi-1",
+  });
+  assert.equal(windowless.label, "pi-1");
+  assert.equal(windowless.activeWindowId, "");
+  assert.deepEqual(windowless.windows, []);
+  assert.deepEqual(
+    normalizeView({ session_id: "s", windows: null, active_window_id: null })
+      .windows,
+    [],
+  );
+  const nulls = normalizeView({
+    session_id: "s",
+    active_window_id: "w",
+    windows: [
+      {
+        window_id: "w",
+        focused_block_id: null,
+        zoomed_block_id: null,
+        layers: [
+          {
+            layer_id: null,
+            kind: "tiled",
+            bounds: [0, 0, 1, 1],
+            layout: {
+              rect: [0, 0, 1, 1],
+              block_id: null,
+              split: {
+                split_id: "split",
+                direction: "horizontal",
+                ratio: 0.5,
+                before: { rect: [0, 0, 0.5, 1], block_id: "a", split: null },
+                after: { rect: [0.5, 0, 0.5, 1], block_id: "b", split: null },
+              },
+            },
+            blocks: [{ block_id: "a" }, { block_id: "b", owner: null }],
+          },
+          {
+            layer_id: "empty",
+            kind: "floating",
+            bounds: [0, 0, 1, 1],
+            layout: null,
+            blocks: null,
+          },
+        ],
+      },
+      { window_id: "blank", layers: null },
+    ],
+  });
+  assert.deepEqual(
+    nulls.windows[0].panes.map((pane) => pane.id),
+    ["a", "b"],
+  );
+  assert.deepEqual(nulls.windows[1].panes, []);
+  // Identifiers stay required even though the schema types them as nullable.
+  assert.throws(
+    () => normalizeView({ session_id: null }),
+    /invalid session view/,
+  );
+  assert.throws(
+    () => normalizeView({ session_id: "s", windows: [{ window_id: null }] }),
+    /invalid session view/,
+  );
+  assert.throws(
+    () =>
+      normalizeView({
+        session_id: "s",
+        windows: [
+          { window_id: "w", layers: [{ blocks: [{ block_id: null }] }] },
+        ],
+      }),
+    /invalid session view/,
+  );
+});
+
 test("layout mutation refuses malformed views before sending a destructive request", async () => {
   const calls: string[] = [];
   await assert.rejects(
